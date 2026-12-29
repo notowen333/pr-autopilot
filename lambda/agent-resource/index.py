@@ -1,4 +1,4 @@
-"""CloudFormation custom resource for the PR babysitter's Claude Managed Agents agent on Amazon Bedrock.
+"""CloudFormation custom resource for pr-autopilot's Claude Managed Agents agent on Amazon Bedrock.
 
 Create makes the agent, Update makes a new agent version, Delete archives it (archiving is permanent).
 The physical ID is the agent ID. A changed session role can't be set on an existing agent, so it creates a

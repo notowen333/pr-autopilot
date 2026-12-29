@@ -9,7 +9,7 @@ import sys
 
 import boto3
 
-SECRET_ID = os.environ.get("PR_BABYSITTER_SECRET_ID", "pr-babysitter/github-token")
+SECRET_ID = os.environ.get("PR_AUTOPILOT_SECRET_ID", "pr-autopilot/github-token")
 
 
 def token() -> str:

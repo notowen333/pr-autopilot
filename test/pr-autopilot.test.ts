@@ -1,10 +1,10 @@
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { PrBabysitterStack } from '../lib/pr-babysitter-stack';
+import { PrAutopilotStack } from '../lib/pr-autopilot-stack';
 
 // Skip asset bundling (it needs docker); the template is what these tests check.
 const app = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
-const stack = new PrBabysitterStack(app, 'Test', {
+const stack = new PrAutopilotStack(app, 'Test', {
   env: { account: '111122223333', region: 'us-west-2' },
   model: 'us.anthropic.claude-opus-5-6',
 });
@@ -23,7 +23,7 @@ test('the sandbox is a V2 AgentCore runtime that knows the secret', () => {
   template.hasResourceProperties('AWS::BedrockAgentCore::Runtime', {
     NetworkConfiguration: { NetworkMode: 'PUBLIC' },
     PlatformVersion: 'V2',
-    EnvironmentVariables: Match.objectLike({ PR_BABYSITTER_SECRET_ID: Match.anyValue() }),
+    EnvironmentVariables: Match.objectLike({ PR_AUTOPILOT_SECRET_ID: Match.anyValue() }),
   });
 });
 
@@ -36,7 +36,7 @@ test('only the tool runner role can read the token', () => {
 
 test('the agent is a custom resource with the system prompt and model', () => {
   template.hasResourceProperties('Custom::ClaudeManagedAgent', {
-    Name: 'pr-babysitter',
+    Name: 'pr-autopilot',
     Model: 'us.anthropic.claude-opus-5-6',
     System: Match.stringLikeRegexp('@strandly-the-agent'),
   });

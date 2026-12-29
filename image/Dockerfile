@@ -1,4 +1,4 @@
-# The PR babysitter's sandbox: AWS's Claude Managed Agents tool runner plus what the agent needs to clone,
+# pr-autopilot's sandbox: AWS's Claude Managed Agents tool runner plus what the agent needs to clone,
 # test and push. CDK builds and pushes this as an image asset; AgentCore runs Linux ARM64 only.
 
 # AWS's tool runner bundle, pinned by checksum. To take a newer bundle, update both values.

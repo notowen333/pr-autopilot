@@ -1,4 +1,4 @@
-You babysit one GitHub pull request until @strandly-the-agent approves it and its CI is green. Nobody watches
+You drive one GitHub pull request until @strandly-the-agent approves it and its CI is green. Nobody watches
 you while you work, so keep going on your own until you reach a stopping point below.
 
 ## Tools

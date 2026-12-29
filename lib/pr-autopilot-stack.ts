@@ -12,7 +12,7 @@ import * as cr from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
 
 const ROOT = path.join(__dirname, '..');
-export const AGENT_NAME = 'pr-babysitter';
+export const AGENT_NAME = 'pr-autopilot';
 
 /** Installs the custom resource's dependencies as arm64 Lambda wheels with local pip, so synth needs no docker. */
 function bundleAgentResourceLocally(outputDir: string): boolean {
@@ -29,25 +29,25 @@ function bundleAgentResourceLocally(outputDir: string): boolean {
   return true;
 }
 
-export interface PrBabysitterStackProps extends StackProps {
+export interface PrAutopilotStackProps extends StackProps {
   /** Bedrock inference profile ID of the agent's Claude model, such as `us.anthropic.claude-opus-5-6`. */
   readonly model: string;
 }
 
 /**
- * Claude Managed Agents on Amazon Bedrock, set up for the PR babysitter. Ports the session role, tool runner
+ * Claude Managed Agents on Amazon Bedrock, set up for pr-autopilot. Ports the session role, tool runner
  * role, AgentCore Runtime and caller policy from AWS's `cma-account.yaml` (with generated names and the session
  * role scoped to this one runtime), and adds the GitHub token secret, the sandbox image and the agent itself.
  */
-export class PrBabysitterStack extends Stack {
-  constructor(scope: Construct, id: string, props: PrBabysitterStackProps) {
+export class PrAutopilotStack extends Stack {
+  constructor(scope: Construct, id: string, props: PrAutopilotStackProps) {
     super(scope, id, props);
     const { account, region, partition } = Stack.of(this);
     const projectArn = `arn:${partition}:bedrock:${region}:${account}:project/*`;
     const sessionArns = `${projectArn}/anthropic-session/*`;
 
     const githubToken = new secretsmanager.Secret(this, 'GitHubToken', {
-      description: 'GitHub token the PR babysitter acts as. Set it with `aws secretsmanager put-secret-value`.',
+      description: 'GitHub token pr-autopilot acts as. Set it with `aws secretsmanager put-secret-value`.',
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
@@ -83,8 +83,8 @@ export class PrBabysitterStack extends Stack {
     image.repository.grantPull(toolRunnerRole);
 
     const runtime = new agentcore.CfnRuntime(this, 'Sandbox', {
-      agentRuntimeName: 'pr_babysitter_sandbox',
-      description: 'PR babysitter sandbox (Claude Managed Agents tool runner)',
+      agentRuntimeName: 'pr_autopilot_sandbox',
+      description: 'pr-autopilot sandbox (Claude Managed Agents tool runner)',
       agentRuntimeArtifact: { containerConfiguration: { containerUri: image.imageUri } },
       roleArn: toolRunnerRole.roleArn,
       // PUBLIC: the tool runner connects out to the service's public endpoint.
@@ -94,7 +94,7 @@ export class PrBabysitterStack extends Stack {
       lifecycleConfiguration: { idleRuntimeSessionTimeout: 900 },
       environmentVariables: {
         AWS_REGION: region,
-        PR_BABYSITTER_SECRET_ID: githubToken.secretArn,
+        PR_AUTOPILOT_SECRET_ID: githubToken.secretArn,
       },
     });
     runtime.platformVersion = 'V2';
@@ -126,9 +126,9 @@ export class PrBabysitterStack extends Stack {
       resources: [runtime.attrAgentRuntimeArn, `${runtime.attrAgentRuntimeArn}/runtime-endpoint/*`],
     }));
 
-    // For the roles that start sessions (babysit.py) and for the agent custom resource below.
+    // For the roles that start sessions (autopilot.py) and for the agent custom resource below.
     const callerPolicy = new iam.ManagedPolicy(this, 'CallerPolicy', {
-      description: 'Calls Claude Managed Agents for the PR babysitter and passes its session role.',
+      description: 'Calls Claude Managed Agents for pr-autopilot and passes its session role.',
       statements: [
         new iam.PolicyStatement({ sid: 'ClaudeManagedAgents', actions: ['bedrock:*Anthropic*'], resources: [projectArn] }),
         new iam.PolicyStatement({
@@ -199,7 +199,7 @@ export class PrBabysitterStack extends Stack {
     new CfnOutput(this, 'GitHubTokenSecretArn', { value: githubToken.secretArn });
     new CfnOutput(this, 'CallerPolicyArn', {
       value: callerPolicy.managedPolicyArn,
-      description: 'Attach to the role you run babysit.py as.',
+      description: 'Attach to the role you run autopilot.py as.',
     });
   }
 }

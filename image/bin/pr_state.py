@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GitHub side of the PR babysitter. Runs inside the session's sandbox; the agent calls it.
+"""GitHub side of pr-autopilot. Runs inside the session's sandbox; the agent calls it.
 
   pr_state.py status URL          JSON: head, strandly's verdict on the head, CI, and what to do next
   pr_state.py request-review URL  ask @strandly-the-agent to review, unless it already has been for this head
