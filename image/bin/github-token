@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Print the GitHub token from AWS Secrets Manager, read with the tool runner's role.
+
+Also works as a git credential helper: `git config credential.helper github-token` answers `get`.
+"""
+
+import os
+import sys
+
+import boto3
+
+SECRET_ID = os.environ.get("PR_BABYSITTER_SECRET_ID", "pr-babysitter/github-token")
+
+
+def token() -> str:
+    return boto3.client("secretsmanager").get_secret_value(SecretId=SECRET_ID)["SecretString"].strip()
+
+
+if len(sys.argv) > 1:
+    # git credential helper protocol: answer `get`, ignore `store` and `erase`.
+    if sys.argv[1] == "get":
+        sys.stdin.read()
+        print(f"username=x-access-token\npassword={token()}")
+else:
+    print(token())

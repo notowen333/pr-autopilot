@@ -1,0 +1,6 @@
+[credential "https://github.com"]
+	helper = !github-token
+[push]
+	default = current
+[init]
+	defaultBranch = main
