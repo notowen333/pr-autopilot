@@ -27,7 +27,7 @@ COPY --from=bundle /tmp/bundle/tool-runner/LICENSE /tmp/bundle/tool-runner/NOTIC
 COPY --chmod=755 bin/pr_state.py /usr/local/bin/pr_state.py
 COPY --chmod=755 bin/github-token /usr/local/bin/github-token
 COPY --chown=65534:65534 --chmod=644 gitconfig /workspace/.gitconfig
-RUN mkdir -p /mnt/workspace && chown 65534:65534 /mnt/workspace /workspace
+RUN mkdir -p /mnt/workspace && chown 65534:65534 /mnt/workspace /workspace && chmod 755 /workspace
 
 # AgentCore reaches the container on 0.0.0.0:8080; only InvokeAgentRuntime (IAM-signed) reaches that port.
 ENV CMA_TOOL_RUNNER_BIND=0.0.0.0:8080

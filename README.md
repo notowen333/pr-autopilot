@@ -75,6 +75,9 @@ org uses SSO, authorize the token for it (Configure SSO on the token page).
   strandly hasn't answered for 90 minutes. Watch spend with Bedrock's usage in Cost Explorer. AgentCore caps
   how long a session's container lives (8 hours when this was written; check its quotas). If it ends early, run `autopilot.py` again: all state
   is read from GitHub, so a new session picks up where the old one left off.
+- **Model.** The default is Opus 5.5 (`-c model=<inference profile ID>` to change it). Opus 5.6 and Fable 5.x
+  need the account's Bedrock data-retention mode set to `aws_review`; under the default mode they fail with
+  `data retention mode 'default' is not available for this model`.
 - **Checking a run.** `autopilot.py status <PR URL>` prints the latest session's state and the agent's last
   message, including any "Needs you" findings left for the author.
 - **One at a time per PR.** `autopilot.py` refuses a PR that already has a running session.
