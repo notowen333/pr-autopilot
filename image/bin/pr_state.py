@@ -5,10 +5,11 @@
   pr_state.py request-review URL  ask @strandly-the-agent to review, unless it already has been for this head
   pr_state.py wait URL [SECONDS]  poll until strandly has answered and CI has settled, or SECONDS pass
   pr_state.py feedback URL        strandly's review, inline comments and failing-job logs as Markdown
-  pr_state.py rerun-failed URL    rerun the failed jobs of the head's workflow runs
 
 The GitHub token comes from AWS Secrets Manager on each call (see github-token) and is passed to `gh`
 through its environment only.
+
+URL is the PR URL with an optional `#since=<ISO time>` the launcher adds; the revision cap counts from it.
 """
 
 import json
@@ -25,6 +26,9 @@ POLL_SECONDS = 30
 # Strandly may answer a mention with comments instead of a review; take them as its answer after this.
 COMMENT_GRACE_SECONDS = 15 * 60
 LOG_TAIL_LINES = 120
+MAX_REVISIONS = 6
+# Stop when strandly hasn't answered a request in this long.
+ANSWER_TIMEOUT_SECONDS = 90 * 60
 PASS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 
 CHECKS_QUERY = """
@@ -66,6 +70,11 @@ def parse(url: str) -> tuple[str, int]:
     if not match:
         sys.exit(f"not a PR URL: {url}")
     return match.group(1), int(match.group(2))
+
+
+def since(url: str) -> str | None:
+    match = re.search(r"#since=([0-9T:.\-]+Z)", url)
+    return match.group(1) if match else None
 
 
 def age_seconds(iso: str) -> float:
@@ -111,9 +120,12 @@ def status(url: str) -> dict:
 
     comments = api(f"repos/{repo}/issues/{number}/comments", paginate=True)
     pushed_at = head_commit["committer"]["date"]
-    mentions = [c for c in comments if c["user"]["login"] == me and f"@{REVIEWER}" in c["body"]
-                and c["created_at"] >= pushed_at]
+    my_mentions = [c for c in comments if c["user"]["login"] == me and f"@{REVIEWER}" in c["body"]]
+    mentions = [c for c in my_mentions if c["created_at"] >= pushed_at]
     asked_at = mentions[-1]["created_at"] if mentions else None
+    started = since(url)
+    # Revisions pushed this run: one request per head, and the run's first request came before any push.
+    revisions = max(0, len([c for c in my_mentions if started and c["created_at"] >= started]) - 1)
     answers = [c for c in comments if c["user"]["login"] == REVIEWER and asked_at and c["created_at"] > asked_at]
 
     all_checks = checks(repo, number)
@@ -131,8 +143,12 @@ def status(url: str) -> dict:
         next_step = "done"
     elif not review and not asked_at:
         next_step = "request_review"
+    elif not answered and age_seconds(asked_at) > ANSWER_TIMEOUT_SECONDS:
+        next_step = "stop_no_answer"
     elif not answered or ci == "pending":
         next_step = "wait"
+    elif revisions >= MAX_REVISIONS:
+        next_step = "stop_revision_limit"
     else:
         next_step = "revise"
 
@@ -143,7 +159,7 @@ def status(url: str) -> dict:
         "strandly": {"asked_at": asked_at, "review_state": review["state"] if review else None,
                      "approved": approved, "comment_answers": len(answers)},
         "ci": ci, "failing": [c["name"] for c in all_checks if c["bucket"] == "fail"],
-        "next": next_step,
+        "revisions": revisions, "next": next_step,
     }
 
 
@@ -199,15 +215,6 @@ def feedback(url: str) -> None:
     print("\n\n".join(parts) or "(no outstanding feedback)")
 
 
-def rerun_failed(url: str) -> None:
-    repo, number = parse(url)
-    run_ids = sorted({m.group(1) for c in checks(repo, number)
-                      if c["bucket"] == "fail" and (m := re.search(r"/actions/runs/(\d+)", c["link"] or ""))})
-    for run_id in run_ids:
-        gh("run", "rerun", run_id, "--failed", "-R", repo, check=False)
-    print(json.dumps({"reran": run_ids}))
-
-
 def main() -> None:
     if len(sys.argv) < 3:
         sys.exit(__doc__)
@@ -220,8 +227,6 @@ def main() -> None:
         wait(url, int(sys.argv[3]) if len(sys.argv) > 3 else 270)
     elif command == "feedback":
         feedback(url)
-    elif command == "rerun-failed":
-        rerun_failed(url)
     else:
         sys.exit(__doc__)
 

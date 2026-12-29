@@ -15,7 +15,7 @@ python autopilot.py https://github.com/strands-agents/devtools/pull/169 --follow
 |---|---|---|
 | Agent `pr-autopilot` | Bedrock (Managed Agents) | The loop and the model. A CDK custom resource: created with the stack, a new version on each deploy that changes it, archived if the stack is deleted |
 | Sandbox | AgentCore Runtime `pr_autopilot_sandbox` in your account, image built from `image/` by CDK | One container per session: clones the PR branch, runs the repo's checks, pushes |
-| `pr_state.py` | In the image | The agent's only GitHub access: status, review request, waiting, feedback, CI reruns |
+| `pr_state.py` | In the image | The agent's only GitHub access: status, review request, waiting, feedback |
 | GitHub token | Secrets Manager (stack output `GitHubTokenSecretArn`) | Set once. Only the sandbox's role can read it; `pr_state.py` and the git credential helper fetch it per call |
 | `autopilot.py` | Your machine (or anything with the caller policy) | Starts a session for one PR and exits |
 
@@ -30,11 +30,13 @@ Each session loops on `pr_state.py status`:
 2. **Wait:** until strandly posts a review on that commit and CI settles. CI counts as green when the
    required checks pass, or every check when the repo requires none (devtools). Checks stuck `WAITING` on an
    environment approval are ignored.
-3. **Revise:** read strandly's review, its inline comments and the end of each failing job's log. Fix what's
-   valid, run the repo's local checks, commit as the PR's author and push a new commit, then repeat from step 1.
-   If a CI failure has nothing to do with the PR, rerun the failed jobs instead.
+3. **Revise:** read strandly's review, its inline comments and the end of each failing job's log. Fix the
+   findings, run the repo's local checks, commit as the PR's author and push a new commit, then repeat from
+   step 1. Findings that would change a public API, a documented default or the PR's feature set are left for
+   you under "Needs you".
+   If a CI failure has nothing to do with the PR, the agent stops and names the check for you to rerun.
 4. **Stop:** when strandly approves and CI is green. Also stop after 6 revisions, if strandly hasn't answered
-   in 90 minutes, if the agent declines every finding, or if the PR closes. The agent's final report is in
+   in 90 minutes, if nothing is left that the agent will fix, or if the PR closes. The agent's final report is in
    the session.
 
 ## Set up (once)
@@ -61,19 +63,20 @@ Attach the `CallerPolicyArn` output to the IAM role you run `autopilot.py` as. T
 credentials, not IAM users. To change the agent, edit `agent/system-prompt.md` or `image/` and run
 `npx cdk deploy` again.
 
-**The GitHub token** acts as you, because strandly only answers people on its allow-list. A classic token
-with `repo` scope works everywhere. A fine-grained token needs:
-
-- **Contents: read and write** on your forks (to push);
-- **Pull requests: read and write** and **Actions: read and write** on the upstream repos (to comment, read
-  reviews and logs, and rerun jobs). An org may have to approve the token first.
+**The GitHub token** acts as you, because strandly only answers people on its allow-list. For public repos
+and forks, a classic token with only `public_repo` is enough: it reads PRs, reviews, checks and logs, posts
+the mention comment and pushes to your fork. Leave `workflow` off so the agent can't push CI changes. If the
+org uses SSO, authorize the token for it (Configure SSO on the token page).
 
 ## Operating it
 
-- **Cost and limits.** Bedrock has no session budgets, so the agent's own limits (6 revisions, the 90-minute
-  strandly timeout) bound each session. Watch spend with Bedrock's usage in Cost Explorer. AgentCore caps
+- **Cost and limits.** Bedrock has no session budgets, so `pr_state.py` enforces the limits: it returns a
+  stop after 6 revisions in a run (counted from the `#since` time the launcher adds to the PR URL) or when
+  strandly hasn't answered for 90 minutes. Watch spend with Bedrock's usage in Cost Explorer. AgentCore caps
   how long a session's container lives (8 hours when this was written; check its quotas). If it ends early, run `autopilot.py` again: all state
   is read from GitHub, so a new session picks up where the old one left off.
+- **Checking a run.** `autopilot.py status <PR URL>` prints the latest session's state and the agent's last
+  message, including any "Needs you" findings left for the author.
 - **One at a time per PR.** `autopilot.py` refuses a PR that already has a running session.
 - **Changing anything.** Edit the prompt, `image/` or the stack, then `npx cdk diff` and `npx cdk deploy`.
 - **Tests.** `npm test` checks the synthesized template (no docker needed).
