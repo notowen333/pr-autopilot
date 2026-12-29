@@ -81,8 +81,17 @@ def age_seconds(iso: str) -> float:
     return (datetime.now(timezone.utc) - datetime.fromisoformat(iso.replace("Z", "+00:00"))).total_seconds()
 
 
+# Strandly leads with a bold verdict: "**Approve.** ..." or, on a re-review comment, "... nothing left from me."
+APPROVAL_VERDICT = re.compile(r"\W*approve|.*\bnothing (left|more|further|else)\b|.*\bno (remaining|further|new) "
+                              r"(findings|issues|comments)\b", re.I)
+
+
+def verdict_approves(body: str) -> bool:
+    return bool(APPROVAL_VERDICT.match((body or "").strip().split("\n", 1)[0]))
+
+
 def is_approval(review: dict) -> bool:
-    return review["state"] == "APPROVED" or bool(re.match(r"\W*approve", review["body"], re.I))
+    return review["state"] == "APPROVED" or verdict_approves(review["body"])
 
 
 def checks(repo: str, number: int) -> list[dict]:
@@ -135,8 +144,10 @@ def status(url: str) -> dict:
     else:
         ci = "red" if any(c["bucket"] == "fail" for c in gate) else "green"
 
-    answered = review is not None or bool(answers and age_seconds(answers[-1]["created_at"]) > COMMENT_GRACE_SECONDS)
-    approved = review is not None and is_approval(review)
+    answered = review is not None or bool(answers and (verdict_approves(answers[-1]["body"])
+                                                       or age_seconds(answers[-1]["created_at"]) > COMMENT_GRACE_SECONDS))
+    # A re-review can come back as a comment instead of a review.
+    approved = is_approval(review) if review else bool(answers) and verdict_approves(answers[-1]["body"])
     if pr["state"] != "open":
         next_step = "stop_pr_closed"
     elif approved and ci == "green":
